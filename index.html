@@ -6,6 +6,8 @@
     <title>GAME CLUB | CYBER ELITE</title>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Подключаем Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --neon-purple: #8A2BE2;
@@ -29,7 +31,6 @@
             perspective: 1200px;
         }
 
-        /* Живой киберпанк фон */
         .bg-layer {
             position: absolute;
             inset: 0;
@@ -46,7 +47,6 @@
             100% { transform: scale(1.1); opacity: 1; }
         }
 
-        /* Сетка */
         .grid-bg {
             position: absolute;
             width: 200%; height: 200%;
@@ -67,7 +67,6 @@
             100% { transform: perspective(600px) rotateX(60deg) translateY(50px); }
         }
 
-        /* Контейнер */
         .main-wrapper {
             width: 92%;
             max-width: 400px;
@@ -82,7 +81,6 @@
             to { opacity: 1; transform: translateY(0) scale(1); }
         }
 
-        /* Главная карточка */
         .cyber-card {
             background: var(--card-bg);
             backdrop-filter: blur(40px) saturate(200%);
@@ -100,7 +98,6 @@
             transition: transform 0.1s ease-out;
         }
 
-        /* Анимированная неоновая обводка карточки */
         .cyber-card::before {
             content: '';
             position: absolute;
@@ -119,7 +116,6 @@
             100% { background-position: 0% 50%; }
         }
 
-        /* Верхняя панель */
         .header {
             display: flex;
             justify-content: space-between;
@@ -158,7 +154,6 @@
             transform: translateZ(50px);
         }
 
-        /* Баланс */
         .balance-box {
             background: rgba(0, 0, 0, 0.5);
             border: 1px solid rgba(138, 43, 226, 0.4);
@@ -200,7 +195,6 @@
             text-shadow: 0 0 20px var(--neon-blue);
         }
 
-        /* Кнопка */
         .btn-play {
             width: 100%;
             padding: 22px;
@@ -245,7 +239,6 @@
             box-shadow: 0 5px 20px rgba(0, 210, 255, 0.6);
         }
 
-        /* Игры */
         .section-title {
             font-size: 11px;
             text-transform: uppercase;
@@ -338,11 +331,11 @@
             <div class="balance-box">
                 <div class="balance-label">Ваш Баланс</div>
                 <div class="balance-amount">
-                    <span>✦</span> 0
+                    <span>✦</span> <span id="user-balance">0</span>
                 </div>
             </div>
 
-            <button class="btn-play" onclick="alert('Доступ открыт. Добро пожаловать в Cyber Elite!')">ИГРАТЬ</button>
+            <button class="btn-play" onclick="alert('Игры на подходе! Баланс теперь сохраняется в базе.')">ИГРАТЬ</button>
 
             <div class="section-title">Эксклюзивные Игры</div>
             <div class="games-grid">
@@ -368,13 +361,62 @@
         tg.setBackgroundColor('#030008');
 
         const user = tg.initDataUnsafe?.user;
+        let userBalance = 0;
+
         if (user) {
             document.getElementById('avatar').innerText = user.first_name.charAt(0).toUpperCase();
         }
 
+        // --- НАСТРОЙКА SUPABASE ---
+        const SUPABASE_URL = 'https://jsjilsawiaohxxfvigen.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_ooYQP-gfCmYECdLUHhzi2g_ovWkZTKF';
+        
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // Функция для загрузки или создания игрока
+        async function initPlayer() {
+            if (!user) return; // Если открыто не в телеграме, просто выходим
+
+            // 1. Ищем игрока по telegram_id
+            let { data: player, error } = await supabase
+                .from('players')
+                .select('*')
+                .eq('telegram_id', user.id)
+                .single();
+
+            // 2. Если игрок не найден, создаем нового
+            if (!player) {
+                const { data: newPlayer, error: createError } = await supabase
+                    .from('players')
+                    .insert([
+                        { 
+                            telegram_id: user.id, 
+                            username: user.username || null, 
+                            first_name: user.first_name || null,
+                            balance: 100 // Стартовый бонус 100 монет!
+                        }
+                    ])
+                    .select()
+                    .single();
+                
+                if (!createError) {
+                    player = newPlayer;
+                } else {
+                    console.error("Ошибка создания игрока:", createError);
+                }
+            }
+
+            // 3. Обновляем баланс на экране
+            if (player) {
+                userBalance = player.balance;
+                document.getElementById('user-balance').innerText = userBalance;
+            }
+        }
+
+        initPlayer();
+
         // 3D наклон
         const card = document.getElementById('cyberCard');
-        
         document.addEventListener('touchmove', (e) => {
             const touch = e.touches[0];
             const x = (window.innerWidth / 2 - touch.clientX) / 35;
